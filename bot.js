@@ -1,13 +1,23 @@
+const http = require('http');
 const mineflayer = require('mineflayer');
 
+// Render Web Service port scan timeout ঠেকাতে HTTP server
+const PORT = process.env.PORT || 3000;
+http.createServer((req, res) => {
+  res.writeHead(200, { 'Content-Type': 'text/plain' });
+  res.end('Bot is running');
+}).listen(PORT, () => {
+  console.log(`[HTTP] Listening on port ${PORT}`);
+});
+
 const CONFIG = {
-  host: 'demonmc.mcsh.io', // আপনার server IP / domain দিন
+  host: 'demonmc.mcsh.io', // আপনার server IP / domain
   port: 25565,
-  username: 'online',
-  version: '1.21.11',          // আপনার Paper/Minecraft version অনুযায়ী ঠিক করুন
-  auth: 'offline',             // cracked / offline server হলে 'offline'
-  staySeconds: 5,              // ঢুকে কত সেকেন্ড দাঁড়িয়ে থাকবে
-  waitMinutes: 3,              // leave করার পর কত মিনিট অপেক্ষা করবে
+  username: 'online',      // এই নামটা আগে whitelist-এ add করে নেবেন
+  version: '1.21.11',      // আপনার server-এর version অনুযায়ী বদলাতে পারেন
+  auth: 'offline',         // cracked / offline server হলে 'offline'
+  staySeconds: 5,          // ঢুকে কত সেকেন্ড দাঁড়িয়ে থাকবে
+  waitMinutes: 3,          // leave করার পর কত মিনিট অপেক্ষা করবে
 };
 
 let bot = null;
