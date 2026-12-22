@@ -1,7 +1,6 @@
 const http = require('http');
 const mineflayer = require('mineflayer');
 
-// Render Web Service port scan timeout athkate HTTP server
 const PORT = process.env.PORT || 3000;
 http.createServer((req, res) => {
   res.writeHead(200, { 'Content-Type': 'text/plain' });
@@ -16,75 +15,103 @@ const CONFIG = {
   username: 'online',
   version: '1.21.11',
   auth: 'offline',
-  staySeconds: 5,          // jodi kokhono whitelist bypass/open hoye jay tahole 5s thakbe
-  retryMinutes: 3,         // protibar 3 minute por por join korar chesta korbe
+  staySeconds: 5,
+  retryMinutes: 3,
+  attemptTimeoutSeconds: 45, // hang hole force kill korar jonno
 };
 
-let bot = null;
+let activeBot = null;
 let stayTimer = null;
+let watchdogTimer = null;
 let retryTimer = null;
 let isShuttingDown = false;
-let isConnecting = false;
+let cycleScheduled = false;
 
-function scheduleRetry(reason) {
-  if (isShuttingDown) return;
+function cleanupBot(reason) {
+  clearTimeout(stayTimer);
+  clearTimeout(watchdogTimer);
+  stayTimer = null;
+  watchdogTimer = null;
+
+  if (activeBot) {
+    const current = activeBot;
+    activeBot = null;
+    current.removeAllListeners();
+    try { current.quit(reason || 'Cleanup'); } catch (_) {}
+    try { current.end(); } catch (_) {}
+  }
+}
+
+function scheduleNextAttempt(reason) {
+  if (isShuttingDown || cycleScheduled) return;
+  cycleScheduled = true;
   clearTimeout(retryTimer);
+
   const delayMs = CONFIG.retryMinutes * 60 * 1000;
-  console.log(`[Scheduler] ${reason}. Next join attempt in ${CONFIG.retryMinutes} minute(s)...`);
-  retryTimer = setTimeout(attemptJoin, delayMs);
+  console.log(`[Scheduler] ${reason}. Next attempt in ${CONFIG.retryMinutes} min...`);
+
+  retryTimer = setTimeout(() => {
+    cycleScheduled = false;
+    attemptJoin();
+  }, delayMs);
 }
 
 function attemptJoin() {
-  if (isShuttingDown || isConnecting) return;
-  isConnecting = true;
-  clearTimeout(stayTimer);
+  if (isShuttingDown) return;
+  cycleScheduled = false;
   clearTimeout(retryTimer);
+  cleanupBot('Restarting cycle');
 
-  console.log(`[Bot] Trying to join ${CONFIG.host}:${CONFIG.port} as ${CONFIG.username}...`);
+  console.log(`[Bot] [${new Date().toISOString()}] Joining ${CONFIG.host}:${CONFIG.port}...`);
 
-  bot = mineflayer.createBot({
+  const bot = mineflayer.createBot({
     host: CONFIG.host,
     port: CONFIG.port,
     username: CONFIG.username,
     version: CONFIG.version,
     auth: CONFIG.auth,
   });
+  activeBot = bot;
 
-  let finishedCleanly = false;
+  // Socket hang hole 45s por force close + retry
+  watchdogTimer = setTimeout(() => {
+    console.log('[Bot] Attempt timed out. Forcing cleanup...');
+    cleanupBot('Timeout');
+    scheduleNextAttempt('Attempt timed out');
+  }, CONFIG.attemptTimeoutSeconds * 1000);
 
   bot.once('spawn', () => {
-    console.log(`[Bot] Spawned! Standing still for ${CONFIG.staySeconds}s...`);
+    console.log(`[Bot] Spawned! Standing for ${CONFIG.staySeconds}s...`);
     stayTimer = setTimeout(() => {
-      if (!bot) return;
-      finishedCleanly = true;
-      console.log(`[Bot] ${CONFIG.staySeconds}s done. Leaving...`);
-      bot.quit('Cycle complete');
+      cleanupBot('Cycle complete');
+      scheduleNextAttempt('5s stay complete');
     }, CONFIG.staySeconds * 1000);
   });
 
   bot.on('kicked', (reason) => {
     const text = typeof reason === 'string' ? reason : JSON.stringify(reason);
-    console.log(`[Bot] Kicked (likely whitelist): ${text.slice(0, 180)}`);
+    console.log(`[Bot] Kicked: ${text.slice(0, 160)}`);
+    cleanupBot('Kicked');
+    scheduleNextAttempt('Kicked by server');
   });
 
   bot.on('error', (err) => {
-    console.error(`[Bot] Connection error: ${err.message}`);
+    console.error(`[Bot] Error: ${err.message}`);
+    cleanupBot('Error');
+    scheduleNextAttempt('Connection error');
   });
 
   bot.on('end', (reason) => {
-    clearTimeout(stayTimer);
-    bot = null;
-    isConnecting = false;
-    console.log(`[Bot] Ended (${reason || 'disconnected'}).`);
-    scheduleRetry(finishedCleanly ? 'Cycle finished' : 'Join attempt ended');
+    console.log(`[Bot] Ended (${reason || 'closed'}).`);
+    cleanupBot('Ended');
+    scheduleNextAttempt('Disconnected');
   });
 }
 
 process.on('SIGINT', () => {
   isShuttingDown = true;
-  clearTimeout(stayTimer);
   clearTimeout(retryTimer);
-  if (bot) bot.quit('Shutdown');
+  cleanupBot('Shutdown');
   process.exit(0);
 });
 
