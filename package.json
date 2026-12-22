@@ -1,6 +1,7 @@
 {
   "name": "online",
   "version": "1.0.0",
+  "license": "MIT",
   "main": "bot.js",
   "scripts": {
     "start": "node bot.js"
