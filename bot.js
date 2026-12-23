@@ -16,7 +16,7 @@ const CONFIG = {
   version: '1.21.11',
   auth: 'offline',
   staySeconds: 5,
-  retryMinutes: 1,
+  retryMinutes: 5,
   attemptTimeoutSeconds: 45, // hang hole force kill korar jonno
 };
 
