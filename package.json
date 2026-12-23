@@ -1,5 +1,5 @@
 {
-  "name": "online",
+  "name": "online-xray-watcher",
   "version": "1.0.0",
   "license": "MIT",
   "main": "bot.js",
@@ -7,6 +7,7 @@
     "start": "node bot.js"
   },
   "dependencies": {
-    "mineflayer": "^4.23.0"
+    "mineflayer": "^4.23.0",
+    "@google/genai": "^1.0.0"
   }
 }
