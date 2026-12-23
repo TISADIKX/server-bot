@@ -1,10 +1,11 @@
 const http = require('http');
 const mineflayer = require('mineflayer');
 
+// Render Web Service port scan timeout athkate HTTP server
 const PORT = process.env.PORT || 3000;
 http.createServer((req, res) => {
   res.writeHead(200, { 'Content-Type': 'text/plain' });
-  res.end('Bot retry loop running');
+  res.end('Bot AFK running');
 }).listen(PORT, () => {
   console.log(`[HTTP] Listening on port ${PORT}`);
 });
@@ -15,54 +16,44 @@ const CONFIG = {
   username: 'online',
   version: '1.21.11',
   auth: 'offline',
-  staySeconds: 5,
-  retryMinutes: 5,
-  attemptTimeoutSeconds: 45, // hang hole force kill korar jonno
+  authPassword: process.env.AUTH_PASSWORD || 'bishal123', // Render Env-e dile aro safe
+  reconnectDelaySeconds: 15, // disconnect/kick hole koto sec por abar join korbe
 };
 
 let activeBot = null;
-let stayTimer = null;
-let watchdogTimer = null;
-let retryTimer = null;
+let reconnectTimer = null;
 let isShuttingDown = false;
-let cycleScheduled = false;
 
-function cleanupBot(reason) {
-  clearTimeout(stayTimer);
-  clearTimeout(watchdogTimer);
-  stayTimer = null;
-  watchdogTimer = null;
-
-  if (activeBot) {
-    const current = activeBot;
-    activeBot = null;
-    current.removeAllListeners();
-    try { current.quit(reason || 'Cleanup'); } catch (_) {}
-    try { current.end(); } catch (_) {}
+function clearTimers() {
+  if (reconnectTimer) {
+    clearTimeout(reconnectTimer);
+    reconnectTimer = null;
   }
 }
 
-function scheduleNextAttempt(reason) {
-  if (isShuttingDown || cycleScheduled) return;
-  cycleScheduled = true;
-  clearTimeout(retryTimer);
-
-  const delayMs = CONFIG.retryMinutes * 60 * 1000;
-  console.log(`[Scheduler] ${reason}. Next attempt in ${CONFIG.retryMinutes} min...`);
-
-  retryTimer = setTimeout(() => {
-    cycleScheduled = false;
-    attemptJoin();
+function scheduleReconnect(reason) {
+  if (isShuttingDown || reconnectTimer) return;
+  const delayMs = CONFIG.reconnectDelaySeconds * 1000;
+  console.log(`[Scheduler] ${reason}. Reconnecting in ${CONFIG.reconnectDelaySeconds}s...`);
+  reconnectTimer = setTimeout(() => {
+    reconnectTimer = null;
+    startBot();
   }, delayMs);
 }
 
-function attemptJoin() {
+function startBot() {
   if (isShuttingDown) return;
-  cycleScheduled = false;
-  clearTimeout(retryTimer);
-  cleanupBot('Restarting cycle');
+  clearTimers();
 
-  console.log(`[Bot] [${new Date().toISOString()}] Joining ${CONFIG.host}:${CONFIG.port}...`);
+  if (activeBot) {
+    const old = activeBot;
+    activeBot = null;
+    old.removeAllListeners();
+    try { old.quit('Restart'); } catch (_) {}
+    try { old.end(); } catch (_) {}
+  }
+
+  console.log(`[Bot] [${new Date().toISOString()}] Connecting to ${CONFIG.host}:${CONFIG.port} as ${CONFIG.username}...`);
 
   const bot = mineflayer.createBot({
     host: CONFIG.host,
@@ -73,46 +64,82 @@ function attemptJoin() {
   });
   activeBot = bot;
 
-  // Socket hang hole 45s por force close + retry
-  watchdogTimer = setTimeout(() => {
-    console.log('[Bot] Attempt timed out. Forcing cleanup...');
-    cleanupBot('Timeout');
-    scheduleNextAttempt('Attempt timed out');
-  }, CONFIG.attemptTimeoutSeconds * 1000);
+  let authHandled = false;
+  let reconnecting = false;
+
+  const triggerReconnect = (reason) => {
+    if (reconnecting) return;
+    reconnecting = true;
+    if (activeBot === bot) activeBot = null;
+    bot.removeAllListeners();
+    try { bot.end(); } catch (_) {}
+    scheduleReconnect(reason);
+  };
+
+  bot.on('messagestr', (message) => {
+    const msg = (message || '').toLowerCase();
+    if (!msg.trim()) return;
+
+    // AuthMe prompts detect kore auto register / login
+    if (!authHandled && (msg.includes('/register') || msg.includes('register '))) {
+      authHandled = true;
+      console.log('[AuthMe] Register prompt detected. Sending /register...');
+      setTimeout(() => {
+        if (activeBot === bot) {
+          bot.chat(`/register ${CONFIG.authPassword} ${CONFIG.authPassword}`);
+        }
+      }, 1200);
+      return;
+    }
+
+    if (!authHandled && (msg.includes('/login') || msg.includes('login '))) {
+      authHandled = true;
+      console.log('[AuthMe] Login prompt detected. Sending /login...');
+      setTimeout(() => {
+        if (activeBot === bot) {
+          bot.chat(`/login ${CONFIG.authPassword}`);
+        }
+      }, 1200);
+    }
+  });
 
   bot.once('spawn', () => {
-    console.log(`[Bot] Spawned! Standing for ${CONFIG.staySeconds}s...`);
-    stayTimer = setTimeout(() => {
-      cleanupBot('Cycle complete');
-      scheduleNextAttempt('5s stay complete');
-    }, CONFIG.staySeconds * 1000);
+    console.log('[Bot] Spawned! Staying AFK until Render stops...');
   });
 
   bot.on('kicked', (reason) => {
     const text = typeof reason === 'string' ? reason : JSON.stringify(reason);
-    console.log(`[Bot] Kicked: ${text.slice(0, 160)}`);
-    cleanupBot('Kicked');
-    scheduleNextAttempt('Kicked by server');
+    console.log(`[Bot] Kicked: ${text.slice(0, 180)}`);
+    triggerReconnect('Kicked by server');
   });
 
   bot.on('error', (err) => {
     console.error(`[Bot] Error: ${err.message}`);
-    cleanupBot('Error');
-    scheduleNextAttempt('Connection error');
+    triggerReconnect('Connection error');
   });
 
   bot.on('end', (reason) => {
-    console.log(`[Bot] Ended (${reason || 'closed'}).`);
-    cleanupBot('Ended');
-    scheduleNextAttempt('Disconnected');
+    console.log(`[Bot] Disconnected (${reason || 'end'}).`);
+    triggerReconnect('Disconnected');
   });
 }
 
-process.on('SIGINT', () => {
+process.on('SIGTERM', () => {
   isShuttingDown = true;
-  clearTimeout(retryTimer);
-  cleanupBot('Shutdown');
+  clearTimers();
+  if (activeBot) {
+    try { activeBot.quit('Render shutdown'); } catch (_) {}
+  }
   process.exit(0);
 });
 
-attemptJoin();
+process.on('SIGINT', () => {
+  isShuttingDown = true;
+  clearTimers();
+  if (activeBot) {
+    try { activeBot.quit('SIGINT'); } catch (_) {}
+  }
+  process.exit(0);
+});
+
+startBot();
