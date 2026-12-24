@@ -129,8 +129,7 @@ function startBot() {
         inspectTimer = null;
       }
       bot.chat(`/gamemode survival ${CONFIG.username}`);
-      bot.chat(`/effect give ${CONFIG.username} minecraft:resistance infinite 255 true`);
-      console.log('[Power] OFF -> IDLE (survival + resistance, no AI calls)');
+      console.log('[Power] OFF -> IDLE (survival, no AI calls)');
     } else {
       bot.chat(`/gamemode spectator ${CONFIG.username}`);
       console.log('[Power] ON -> SPECTATOR watcher');
@@ -270,7 +269,6 @@ function startBot() {
 
   bot.once('spawn', () => {
     console.log('[Bot] Spawned in IDLE mode. Staying AFK until Render stops...');
-    bot.chat(`/effect give ${CONFIG.username} minecraft:resistance infinite 255 true`);
     watchLoopTimer = setInterval(stepWatcher, 3000);
   });
 
