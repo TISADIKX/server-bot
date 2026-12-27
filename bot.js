@@ -5,8 +5,8 @@ const config = {
   host: process.env.MC_HOST || "demonmc.mcsh.io",
   port: Number(process.env.MC_PORT || 25565),
   version: process.env.MC_VERSION || "1.21.11",
-  username: process.env.MC_USERNAME || "server",
-  password: process.env.AUTH_PASSWORD || "bishal450",
+  username: process.env.MC_USERNAME || "DEMON",
+  password: process.env.AUTH_PASSWORD || "demon123",
   baseDelay: Number(process.env.RECONNECT_DELAY_MS || 15000),
   maxDelay: Number(process.env.MAX_RECONNECT_DELAY_MS || 120000),
 };
