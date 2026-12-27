@@ -1,6 +1,6 @@
 services:
   - type: worker
-    name: bloop-auth-afk-bot
+    name: server-bot
     runtime: node
     buildCommand: npm install
     startCommand: npm start
