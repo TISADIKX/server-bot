@@ -1,13 +1,12 @@
 {
-  "name": "online-xray-watcher",
+  "name": "bloop-auth-afk-bot",
   "version": "1.0.0",
-  "license": "MIT",
   "main": "bot.js",
   "scripts": {
     "start": "node bot.js"
   },
   "dependencies": {
-    "mineflayer": "^4.23.0",
-    "@google/genai": "^1.0.0"
+    "dotenv": "^16.4.5",
+    "mineflayer": "^4.23.0"
   }
 }
