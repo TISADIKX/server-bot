@@ -1,5 +1,17 @@
 require("dotenv").config();
+const http = require("http");
 const mineflayer = require("mineflayer");
+
+// Render Web Service port check pass করার জন্য minimal HTTP server
+const port = Number(process.env.PORT || 10000);
+http
+  .createServer((req, res) => {
+    res.writeHead(200, { "Content-Type": "text/plain" });
+    res.end("OK");
+  })
+  .listen(port, () => {
+    console.log(`[HTTP] Listening on port ${port}`);
+  });
 
 const config = {
   host: process.env.MC_HOST || "demonmc.mcsh.io",
